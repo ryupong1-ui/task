@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>Task System</title>
+
+<style>
+body { font-family: Arial; background:#0f172a; color:white; text-align:center; }
+input, select { padding:8px; margin:5px; border-radius:6px; }
+button { padding:8px; background:#22c55e; color:white; border:none; border-radius:6px; }
+.hidden { display:none; }
+.admin { margin-top:20px; border-top:1px solid #555; padding-top:15px; }
+</style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div id="loginBox">
+  <h2>🔐 Login</h2>
+  <input id="username" placeholder="Username"><br>
+  <input id="password" type="password" placeholder="Password"><br>
+  <button onclick="login()">Login</button>
+</div>
+
+<!-- DASHBOARD -->
+<div id="dashboard" class="hidden">
+  <h2>📊 Dashboard</h2>
+
+  <select id="subject"></select>
+  <input id="task" placeholder="ชื่องาน">
+  <input type="date" id="due"><br>
+
+  <button onclick="addTask()">➕ เพิ่มงาน</button>
+
+  <h3>📋 งาน</h3>
+  <ul id="list"></ul>
+
+  <button onclick="logout()">🚪 Logout</button>
+
+  <!-- ADMIN PANEL -->
+  <div class="admin" id="adminPanel">
+    <h3>⚙️ Admin</h3>
+
+    <input id="newUser" placeholder="Username">
+    <input id="newPass" placeholder="Password">
+    <input id="newScript" placeholder="Google Script URL">
+    <button onclick="addUser()">➕ เพิ่ม User</button>
+
+    <ul id="userList"></ul>
+
+    <button onclick="addSubject()">➕ เพิ่มวิชา</button>
+  </div>
+</div>
+
+<script>
+
+// ===== 🔥 ADMIN HARDCODE =====
+const ADMIN = {
+  username: "admin",
+  password: "1234"
+};
+
+// ===== USERS =====
+function getUsers() {
+  return JSON.parse(localStorage.getItem("users") || "{}");
+}
+
+function saveUsers(u) {
+  localStorage.setItem("users", JSON.stringify(u));
+}
+
+// ===== LOGIN =====
+function login() {
+  const u = username.value;
+  const p = password.value;
+
+  // admin login
+  if (u === ADMIN.username && p === ADMIN.password) {
+    localStorage.setItem("role", "admin");
+    showDashboard();
+    return;
+  }
+
+  // user login
+  const users = getUsers();
+  if (users[u] && users[u].password === p) {
+    localStorage.setItem("role", "user");
+    localStorage.setItem("scriptURL", users[u].script);
+    showDashboard();
+  } else {
+    alert("❌ login ไม่ถูก");
+  }
+}
+
+// ===== SHOW DASHBOARD =====
+function showDashboard() {
+  loginBox.classList.add("hidden");
+  dashboard.classList.remove("hidden");
+
+  renderUsers();
+  renderSubjects();
+  checkAdmin();
+  loadTasks();
+}
+
+// ===== LOGOUT =====
+function logout() {
+  localStorage.removeItem("role");
+  localStorage.removeItem("scriptURL");
+  location.reload();
+}
+
+// ===== ADMIN CHECK =====
+function checkAdmin() {
+  if (localStorage.getItem("role") !== "admin") {
+    adminPanel.style.display = "none";
+  }
+}
+
+// ===== USER MANAGEMENT =====
+function addUser() {
+  if (localStorage.getItem("role") !== "admin") return alert("Admin เท่านั้น");
+
+  const users = getUsers();
+
+  users[newUser.value] = {
+    password: newPass.value,
+    script: newScript.value
+  };
+
+  saveUsers(users);
+  renderUsers();
+}
+
+function deleteUser(u) {
+  const users = getUsers();
+  delete users[u];
+  saveUsers(users);
+  renderUsers();
+}
+
+function renderUsers() {
+  const users = getUsers();
+  userList.innerHTML = "";
+
+  Object.keys(users).forEach(u => {
+    const li = document.createElement("li");
+    li.innerHTML = `${u} <button onclick="deleteUser('${u}')">❌</button>`;
+    userList.appendChild(li);
+  });
+}
+
+// ===== SUBJECT =====
+function getSubjects() {
+  return JSON.parse(localStorage.getItem("subjects") || '["คณิตศาสตร์พื้นฐาน","วิทยาศาสตร์","ภาษาอังกฤษ","สังคมศึกษา","ศิลปะ","พลศึกษา","ประวัติศาสตร์","ภาษาตอังกฤษ teacher","คณิตศาสตร์เพิ่มเติม","สุขศึกษา"]');
+}
+
+function saveSubjects(s) {
+  localStorage.setItem("subjects", JSON.stringify(s));
+}
+
+function renderSubjects() {
+  const subs = getSubjects();
+  subject.innerHTML = "";
+
+  subs.forEach(s => {
+    const opt = document.createElement("option");
+    opt.textContent = s;
+    subject.appendChild(opt);
+  });
+}
+
+function addSubject() {
+  if (localStorage.getItem("role") !== "admin") return;
+
+  const s = prompt("ชื่อวิชา:");
+  if (!s) return;
+
+  const subs = getSubjects();
+  subs.push(s);
+  saveSubjects(subs);
+  renderSubjects();
+}
+
+// ===== TASK =====
+async function loadTasks() {
+  const url = localStorage.getItem("scriptURL");
+  if (!url) return;
+
+  const res = await fetch(url);
+  const data = await res.json();
+
+  list.innerHTML = "";
+
+  data.slice(1).forEach(r => {
+    const li = document.createElement("li");
+    li.innerHTML = `${r[1]} | ${r[2]} | ${r[3]} | ${r[4]}`;
+    list.appendChild(li);
+  });
+}
+
+async function addTask() {
+  const url = localStorage.getItem("scriptURL");
+
+  await fetch(url, {
+    method: "POST",
+    body: JSON.stringify({
+      action: "add",
+      subject: subject.value,
+      task: task.value,
+      due: due.value
+    })
+  });
+
+  loadTasks();
+}
+
+// AUTO LOGIN
+window.onload = () => {
+  if (localStorage.getItem("role")) {
+    showDashboard();
+  }
+};
+
+</script>
+
+</body>
+</html>
